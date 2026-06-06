@@ -12,7 +12,6 @@ type CheckoutRequest = {
 ========================= */
 const getCallbackUrl = () => {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL;
-
   if (!appUrl) return undefined;
 
   return `${appUrl.replace(/\/$/, "")}/api/payhero/callback`;
@@ -27,7 +26,6 @@ const buildPaymentBody = (
   plan: string,
   userId: string
 ) => {
-  // normalize phone to Kenya format
   const formattedPhone = phone.startsWith("0")
     ? "254" + phone.slice(1)
     : phone;
@@ -44,36 +42,36 @@ const buildPaymentBody = (
 };
 
 /* =========================
-   AUTH HEADER
+   AUTH HEADER (FIXED)
 ========================= */
-const buildAuthHeader = () => {
+const buildAuthHeader = (): Record<string, string> => {
   const apiUser = process.env.PAYHERO_API_USERNAME;
   const apiPass = process.env.PAYHERO_API_PASSWORD;
   const apiKey = process.env.PAYHERO_API_KEY;
   const basicToken = process.env.PAYHERO_BASIC_AUTH_TOKEN;
 
+  let authorization: string | null = null;
+
   if (basicToken) {
-    return {
-      Authorization: basicToken.startsWith("Basic ")
-        ? basicToken
-        : `Basic ${basicToken}`,
-    };
-  }
-
-  if (apiUser && apiPass) {
+    authorization = basicToken.startsWith("Basic ")
+      ? basicToken
+      : `Basic ${basicToken}`;
+  } else if (apiUser && apiPass) {
     const token = Buffer.from(`${apiUser}:${apiPass}`).toString("base64");
-    return { Authorization: `Basic ${token}` };
+    authorization = `Basic ${token}`;
+  } else if (apiKey) {
+    authorization = `Bearer ${apiKey}`;
   }
 
-  if (apiKey) {
-    return { Authorization: `Bearer ${apiKey}` };
-  }
+  if (!authorization) return {};
 
-  return {};
+  return {
+    Authorization: authorization,
+  };
 };
 
 /* =========================
-   MAIN API ROUTE
+   API ROUTE
 ========================= */
 export async function POST(req: Request) {
   try {
@@ -97,22 +95,25 @@ export async function POST(req: Request) {
       );
     }
 
+    // AUTH HEADERS
+    const authHeader = buildAuthHeader();
+
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      ...buildAuthHeader(),
+      ...(authHeader.Authorization ? authHeader : {}),
     };
 
     if (!headers.Authorization) {
       return NextResponse.json(
         {
           success: false,
-          message: "Missing PayHero authentication configuration",
+          message: "Missing PayHero authentication config",
         },
         { status: 500 }
       );
     }
 
-    // IMPORTANT: NO account in URL
+    // PAYHERO URL (NO ACCOUNT IN URL)
     const url = `${process.env.PAYHERO_CHECKOUT_URL}/payments`;
 
     console.log("🔥 PAYHERO REQUEST:", {
@@ -148,7 +149,7 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          message: data?.message || "Payment failed",
+          message: data?.error_message || "Payment failed",
           error: data,
         },
         { status: 400 }
@@ -157,7 +158,7 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       success: true,
-      message: "STK push sent successfully",
+      message: "STK push sent",
       data,
     });
   } catch (error) {
@@ -165,9 +166,7 @@ export async function POST(req: Request) {
       {
         success: false,
         message:
-          error instanceof Error
-            ? error.message
-            : "Server error",
+          error instanceof Error ? error.message : "Server error",
       },
       { status: 500 }
     );
