@@ -1,0 +1,154 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabaseClient";
+import { useRouter } from "next/navigation";
+
+export default function AdminPage() {
+  const router = useRouter();
+
+  const [title, setTitle] = useState("");
+  const [sport, setSport] = useState("Football");
+  const [league, setLeague] = useState("");
+  const [prediction, setPrediction] = useState("");
+  const [odds, setOdds] = useState("");
+  const [confidence, setConfidence] = useState("");
+  const [premium, setPremium] = useState(false);
+
+  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<any>(null);
+
+  useEffect(() => {
+    const checkUser = async () => {
+      const { data } = await supabase.auth.getUser();
+
+      if (!data.user) {
+        router.push("/login");
+        return;
+      }
+
+      setUser(data.user);
+      setLoading(false);
+    };
+
+    checkUser();
+  }, [router]);
+
+  const createPrediction = async () => {
+    if (!title || !prediction || !odds || !confidence) {
+      alert("Fill all required fields");
+      return;
+    }
+
+    const { error } = await supabase.from("predictions").insert([
+      {
+        title,
+        sport,
+        league,
+        prediction,
+        odds: Number(odds),
+        confidence: Number(confidence),
+        premium,
+        created_at: new Date(),
+      },
+    ]);
+
+    if (error) {
+      alert(error.message);
+      return;
+    }
+
+    alert("Prediction created successfully 🔥");
+
+    setTitle("");
+    setLeague("");
+    setPrediction("");
+    setOdds("");
+    setConfidence("");
+    setPremium(false);
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-black text-white">
+        Loading...
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-black text-white p-6">
+
+      <h1 className="text-3xl font-bold mb-6">
+        Admin Panel ⚽
+      </h1>
+
+      {/* FORM */}
+      <div className="bg-gray-900 p-6 rounded-xl space-y-4 max-w-xl">
+        
+        <input
+          placeholder="Match Title"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className="w-full p-2 rounded bg-black border border-gray-700"
+        />
+
+        <select
+          value={sport}
+          onChange={(e) => setSport(e.target.value)}
+          className="w-full p-2 rounded bg-black border border-gray-700"
+        >
+          <option>Football</option>
+          <option>Basketball</option>
+          <option>Tennis</option>
+        </select>
+
+        <input
+          placeholder="League"
+          value={league}
+          onChange={(e) => setLeague(e.target.value)}
+          className="w-full p-2 rounded bg-black border border-gray-700"
+        />
+
+        <input
+          placeholder="Prediction"
+          value={prediction}
+          onChange={(e) => setPrediction(e.target.value)}
+          className="w-full p-2 rounded bg-black border border-gray-700"
+        />
+
+        <input
+          placeholder="Odds"
+          type="number"
+          value={odds}
+          onChange={(e) => setOdds(e.target.value)}
+          className="w-full p-2 rounded bg-black border border-gray-700"
+        />
+
+        <input
+          placeholder="Confidence %"
+          type="number"
+          value={confidence}
+          onChange={(e) => setConfidence(e.target.value)}
+          className="w-full p-2 rounded bg-black border border-gray-700"
+        />
+
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={premium}
+            onChange={(e) => setPremium(e.target.checked)}
+          />
+          Premium Prediction
+        </label>
+
+        <button
+          onClick={createPrediction}
+          className="w-full bg-green-600 py-2 rounded-lg font-bold"
+        >
+          Publish Prediction 🚀
+        </button>
+      </div>
+    </div>
+  );
+}
